@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solar Monitor • Home Energy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="min-h-screen px-4 py-6 md:px-8 md:py-10">
+
+  <!-- Google Sign-In Access Gate (Shown until verified owner signs in) -->
+  <div id="google-auth-gate" class="min-h-[82vh] flex items-center justify-center p-4">
+    <div class="surface-card w-full max-w-sm rounded-3xl p-7 text-center space-y-5 animate-in">
+      <div class="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center" style="background: var(--solar-soft); color: var(--solar);">
+        <i data-lucide="shield-check" class="w-7 h-7"></i>
+      </div>
+      <div class="space-y-1.5">
+        <h1 class="text-xl font-medium tracking-tight" style="color: var(--text-primary);">Home Solar Energy</h1>
+        <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+          แดชบอร์ดพลังงานส่วนตัว • จำกัดสิทธิ์เฉพาะเจ้าของบ้าน<br/>
+          <span class="font-medium" style="color: var(--text-primary);">benz.mercidez@gmail.com</span>
+        </p>
+      </div>
+
+      <p id="google-auth-error" class="hidden text-xs px-3 py-2.5 rounded-xl text-left" style="background: rgba(239, 68, 68, 0.1); color: #ef4444;"></p>
+
+      <button
+        id="google-signin-btn"
+        onclick="signInWithGoogle()"
+        class="w-full py-3 px-4 rounded-2xl text-xs font-medium flex items-center justify-center gap-2.5 transition active:scale-[0.99] cursor-pointer shadow-sm"
+        style="background: var(--text-primary); color: var(--surface);"
+      >
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+        </svg>
+        <span id="google-signin-label">กำลังตรวจสอบเซสชัน...</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="app-shell" class="hidden max-w-5xl mx-auto space-y-6">
+
+    <!-- Minimal Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2.5">
+          <span id="status-dot" class="relative inline-flex w-2.5 h-2.5 rounded-full bg-emerald-500 text-emerald-500 live-ring"></span>
+          <span id="status-label" class="text-xs font-medium tracking-wide uppercase" style="color: var(--text-secondary);">
+            Online • SN <span id="device-sn">77488203258</span>
+          </span>
+          <span id="mode-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            Demo Mode
+          </span>
+        </div>
+        <h1 class="text-2xl md:text-[28px] font-medium tracking-tight" style="color: var(--text-primary);">
+          Home Solar Energy
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+        <!-- Main View Switcher: Live 3D vs Daily Analytics Dashboard -->
+        <div class="inline-flex items-center p-1 rounded-full subtle-pill text-xs gap-0.5">
+          <button
+            onclick="switchMainView('live')"
+            data-view="live"
+            class="scenario-btn active px-3.5 py-1.5 rounded-full font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <i data-lucide="box" class="w-3.5 h-3.5"></i>
+            <span>Live 3D</span>
+          </button>
+          <button
+            onclick="switchMainView('analytics')"
+            data-view="analytics"
+            class="scenario-btn px-3.5 py-1.5 rounded-full font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+            <span>Dashboard รายวัน</span>
+          </button>
+        </div>
+
+        <div class="subtle-pill px-3.5 py-2 rounded-full text-xs flex items-center gap-2" style="color: var(--text-secondary);">
+          <i data-lucide="clock" class="w-3.5 h-3.5 opacity-70"></i>
+          <span>อัปเดต</span>
+          <strong id="last-updated" class="tabular-nums font-medium" style="color: var(--text-primary);">--:--:--</strong>
+        </div>
+
+        <button
+          id="auth-btn"
+          onclick="openLoginModal(false)"
+          class="subtle-pill px-3.5 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 hover:opacity-85 active:scale-95 transition cursor-pointer"
+          style="color: var(--text-primary);"
+        >
+          <i data-lucide="key-round" class="w-3.5 h-3.5" style="color: var(--solar);"></i>
+          <span id="auth-btn-label">เข้าสู่ระบบ</span>
+        </button>
+
+        <button
+          id="header-carrier-btn"
+          onclick="openCarrierModal()"
+          class="subtle-pill px-3.5 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 hover:opacity-85 active:scale-95 transition cursor-pointer"
+          style="color: var(--text-primary);"
+        >
+          <i data-lucide="wind" class="w-3.5 h-3.5" style="color: var(--load);"></i>
+          <span id="header-carrier-label">เชื่อมต่อแอร์</span>
+        </button>
+
+        <button
+          id="refresh-btn"
+          onclick="fetchSolarData()"
+          title="รีเฟรชข้อมูล"
+          class="subtle-pill p-2 rounded-full hover:opacity-80 active:scale-95 transition cursor-pointer"
+          style="color: var(--text-secondary);"
+        >
+          <i id="refresh-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+
+        <button
+          id="theme-toggle"
+          onclick="toggleTheme()"
+          title="สลับโหมดสี"
+          class="subtle-pill p-2 rounded-full hover:opacity-80 active:scale-95 transition cursor-pointer"
+          style="color: var(--text-secondary);"
+        >
+          <i id="theme-icon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+
+        <button
+          id="google-signout-btn"
+          onclick="signOutGoogle()"
+          title="ล็อกหน้าจอ / ออกจากระบบ Google"
+          class="hidden subtle-pill p-2 rounded-full hover:opacity-80 active:scale-95 transition cursor-pointer"
+          style="color: var(--text-secondary);"
+        >
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <div id="view-live" class="space-y-6">
+    <!-- Hero Centerpiece: Interactive 3D Solar + Home + Chint EV + Grid Diorama -->
+    <section class="surface-card rounded-3xl p-5 md:p-7 animate-in delay-1">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-medium" style="color: var(--text-primary);">3D Live Energy Flow</h2>
+            <span class="text-[10px] font-medium px-2 py-0.5 rounded-full subtle-pill" style="color: var(--text-muted);">
+              ลากเพื่อหมุนมุมมอง 3D
+            </span>
+          </div>
+          <p id="flow-summary" class="text-xs mt-0.5" style="color: var(--text-secondary);">
+            กำลังคำนวณทิศทางการไหลของพลังงานไฟฟ้าในบ้าน...
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap self-start md:self-auto">
+          <!-- Interactive Chint EV Charger Preview Toggle -->
+          <button
+            id="ev-sim-btn"
+            onclick="toggleEvPreview()"
+            class="ev-sim-btn subtle-pill px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 hover:opacity-85 active:scale-95 transition cursor-pointer"
+            style="color: var(--text-secondary);"
+          >
+            <i data-lucide="car" class="w-3.5 h-3.5"></i>
+            <span id="ev-sim-label">จำลองชาร์จ Chint EV</span>
+          </button>
+
+          <!-- Demo Scenario Switcher (visible in demo mode) -->
+          <div id="scenario-switcher" class="hidden inline-flex items-center p-1 rounded-full subtle-pill text-xs gap-0.5 overflow-x-auto max-w-full">
+            <button onclick="setScenario('auto')" data-scenario="auto" class="scenario-btn active px-3 py-1 rounded-full font-medium cursor-pointer whitespace-nowrap">Auto</button>
+            <button onclick="setScenario('sunny')" data-scenario="sunny" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer whitespace-nowrap">แดดจัด</button>
+            <button onclick="setScenario('export')" data-scenario="export" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer whitespace-nowrap">ขายไฟคืน</button>
+            <button onclick="setScenario('cloudy')" data-scenario="cloudy" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer whitespace-nowrap">ครึ้มฟ้า</button>
+            <button onclick="setScenario('evening')" data-scenario="evening" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer whitespace-nowrap">กลางคืน</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3D Interactive Stage -->
+      <div class="stage-3d-wrap relative w-full overflow-hidden">
+        <!-- Floating Solar PV HUD Pill (Top Center-Right) -->
+        <div class="hud-pill absolute top-3.5 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-5 z-10 px-3.5 py-2.5 rounded-2xl pointer-events-none">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: var(--solar); box-shadow: 0 0 10px var(--solar);"></span>
+            <div>
+              <div class="flex items-center gap-2">
+                <p class="text-[10px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">Solar PV</p>
+                <span id="sky-weather-badge" class="text-[10px] font-medium" style="color: var(--solar);">☀️ แดดจ้า</span>
+              </div>
+              <p id="svg-pv-value" class="text-sm font-semibold tabular-nums" style="color: var(--text-primary);">0.00 kW</p>
+            </div>
+          </div>
+          <div id="svg-pv-split" class="text-[10px] tabular-nums mt-1 pt-1 border-t flex items-center gap-2" style="border-color: var(--border); color: var(--text-muted);">
+            <span>ออก 5 แผง: <strong id="svg-pv1-val" style="color: var(--text-primary);">0.00</strong></span>
+            <span>•</span>
+            <span>ใต้ 7 แผง: <strong id="svg-pv2-val" style="color: var(--text-primary);">0.00</strong></span>
+          </div>
+        </div>
+
+        <!-- Three.js WebGL 3D Canvas -->
+        <div id="solar-3d-canvas" class="w-full h-[300px] sm:h-[360px] md:h-[400px]"></div>
+
+        <!-- Bottom 4 Floating 3D HUD Cards: Chint EV | Home Load | Carrier AC | Utility Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 px-2 sm:px-4 pb-3 -mt-3 relative z-10">
+          <!-- Chint EV Charger -->
+          <div class="hud-pill rounded-2xl px-3 py-2.5 text-center">
+            <div class="flex items-center justify-center gap-1.5">
+              <span id="ev-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span class="text-[10px] font-medium uppercase tracking-wider truncate" style="color: var(--text-secondary);">Chint EV</span>
+            </div>
+            <p id="svg-ev-value" class="text-sm sm:text-base font-semibold tabular-nums mt-0.5" style="color: var(--text-primary);">Standby</p>
+            <p id="svg-ev-sub" class="text-[10px] sm:text-[11px] truncate" style="color: var(--text-muted);">พร้อมเชื่อมต่อ</p>
+          </div>
+
+          <!-- Home Load -->
+          <div class="hud-pill rounded-2xl px-3 py-2.5 text-center">
+            <div class="flex items-center justify-center gap-1.5">
+              <span class="w-2 h-2 rounded-full" style="background: var(--load);"></span>
+              <span class="text-[10px] font-medium uppercase tracking-wider truncate" style="color: var(--text-secondary);">Home Load</span>
+            </div>
+            <p id="svg-load-value" class="text-sm sm:text-base font-semibold tabular-nums mt-0.5" style="color: var(--text-primary);">0.00 kW</p>
+            <p id="svg-load-sub" class="text-[10px] sm:text-[11px] truncate" style="color: var(--text-muted);">โหลดในบ้าน</p>
+          </div>
+
+          <!-- Carrier AC -->
+          <div onclick="openCarrierModal()" class="hud-pill rounded-2xl px-3 py-2.5 text-center cursor-pointer hover:opacity-90">
+            <div class="flex items-center justify-center gap-1.5">
+              <span id="ac-hud-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span class="text-[10px] font-medium uppercase tracking-wider truncate" style="color: var(--text-secondary);">Carrier AC</span>
+            </div>
+            <p id="svg-ac-value" class="text-sm sm:text-base font-semibold tabular-nums mt-0.5" style="color: var(--text-primary);">--</p>
+            <p id="svg-ac-sub" class="text-[10px] sm:text-[11px] truncate" style="color: var(--text-muted);">กดเชื่อมต่อแอร์</p>
+          </div>
+
+          <!-- Utility Grid -->
+          <div class="hud-pill rounded-2xl px-3 py-2.5 text-center">
+            <div class="flex items-center justify-center gap-1.5">
+              <span id="grid-hud-dot" class="w-2 h-2 rounded-full" style="background: var(--import);"></span>
+              <span class="text-[10px] font-medium uppercase tracking-wider truncate" style="color: var(--text-secondary);">Utility Grid</span>
+            </div>
+            <p id="svg-grid-value" class="text-sm sm:text-base font-semibold tabular-nums mt-0.5" style="color: var(--text-primary);">0.00 kW</p>
+            <p id="svg-grid-sub" class="text-[10px] sm:text-[11px] truncate" style="color: var(--text-muted);">สมดุล</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Minimal KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-in delay-2">
+      <!-- Solar PV -->
+      <div class="surface-card interactive rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: var(--solar-soft); color: var(--solar);">
+            <i data-lucide="sun" class="w-4 h-4"></i>
+          </div>
+          <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="background: var(--solar-soft); color: var(--solar);">
+            กำลังผลิต
+          </span>
+        </div>
+        <div>
+          <p class="text-xs" style="color: var(--text-secondary);">แผงโซลาร์เซลล์ (PV)</p>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="pv-power" class="text-3xl font-semibold tracking-tight tabular-nums">0.00</span>
+            <span class="text-xs font-medium" style="color: var(--text-muted);">kW</span>
+          </div>
+        </div>
+        <div class="mt-4">
+          <div class="h-1.5 w-full rounded-full overflow-hidden" style="background: var(--surface-subtle);">
+            <div id="pv-bar" class="h-full rounded-full transition-all duration-700" style="width: 0%; background: var(--solar);"></div>
+          </div>
+          <p id="pv-cap-text" class="text-[11px] mt-1.5 tabular-nums" style="color: var(--text-muted);">0% ของกำลังติดตั้ง 5.5 kW</p>
+        </div>
+      </div>
+
+      <!-- Home Load -->
+      <div class="surface-card interactive rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: var(--load-soft); color: var(--load);">
+            <i data-lucide="home" class="w-4 h-4"></i>
+          </div>
+          <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="background: var(--load-soft); color: var(--load);">
+            โหลดในบ้าน
+          </span>
+        </div>
+        <div>
+          <p class="text-xs" style="color: var(--text-secondary);">การใช้ไฟฟ้าปัจจุบัน</p>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="load-power" class="text-3xl font-semibold tracking-tight tabular-nums">0.00</span>
+            <span class="text-xs font-medium" style="color: var(--text-muted);">kW</span>
+          </div>
+        </div>
+        <div class="mt-4">
+          <div class="h-1.5 w-full rounded-full overflow-hidden" style="background: var(--surface-subtle);">
+            <div id="load-bar" class="h-full rounded-full transition-all duration-700" style="width: 0%; background: var(--load);"></div>
+          </div>
+          <p id="load-sub-text" class="text-[11px] mt-1.5 tabular-nums" style="color: var(--text-muted);">ใช้ไฟจากโซลาร์ --%</p>
+        </div>
+      </div>
+
+      <!-- Utility Grid -->
+      <div class="surface-card interactive rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div id="grid-icon-box" class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: var(--import-soft); color: var(--import);">
+            <i data-lucide="zap" class="w-4 h-4"></i>
+          </div>
+          <span id="grid-badge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="background: var(--import-soft); color: var(--import);">
+            การไฟฟ้า
+          </span>
+        </div>
+        <div>
+          <p class="text-xs" style="color: var(--text-secondary);">ดึงไฟ / จ่ายคืน (Grid)</p>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="grid-power" class="text-3xl font-semibold tracking-tight tabular-nums">0.00</span>
+            <span class="text-xs font-medium" style="color: var(--text-muted);">kW</span>
+          </div>
+        </div>
+        <div class="mt-4 flex items-center justify-between gap-2 text-[11px]" style="color: var(--text-muted);">
+          <span id="grid-direction-text" class="truncate">สถานะปกติ</span>
+          <span id="grid-voltage-text" class="tabular-nums whitespace-nowrap shrink-0">228 V • 50 Hz</span>
+        </div>
+      </div>
+
+      <!-- Daily Yield & Savings -->
+      <div class="surface-card interactive rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: var(--export-soft); color: var(--export);">
+            <i data-lucide="leaf" class="w-4 h-4"></i>
+          </div>
+          <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="background: var(--export-soft); color: var(--export);">
+            สะสมวันนี้
+          </span>
+        </div>
+        <div>
+          <p class="text-xs" style="color: var(--text-secondary);">ผลิตไฟได้รวมวันนี้</p>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span id="today-yield" class="text-3xl font-semibold tracking-tight tabular-nums" style="color: var(--export);">0.0</span>
+            <span class="text-xs font-medium" style="color: var(--text-muted);">kWh</span>
+          </div>
+        </div>
+        <div class="mt-4 flex items-center justify-between text-[11px] tabular-nums" style="color: var(--text-muted);">
+          <span>ประหยัด ~<strong id="savings-thb" style="color: var(--text-primary);">฿0</strong></span>
+          <span>ลด CO₂ <strong id="co2-saved" style="color: var(--text-primary);">0 kg</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Electricity Tariff & Real-time Baht Summary -->
+    <section class="surface-card rounded-3xl p-5 md:p-6 animate-in delay-2">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl flex items-center justify-center" style="background: var(--import-soft); color: var(--import);">
+            <i data-lucide="receipt" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-medium" style="color: var(--text-primary);">คำนวณค่าไฟฟ้าการไฟฟ้า (MEA / PEA)</h3>
+              <span id="tariff-period-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full" style="background: var(--import-soft); color: var(--import);">
+                อัตราก้าวหน้า
+              </span>
+            </div>
+            <p class="text-[11px]" style="color: var(--text-muted);">
+              รวมค่า Ft ล่าสุด <span id="ft-display" class="tabular-nums font-medium">0.1623</span> ฿/หน่วย + VAT 7%
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Meter Type Toggle -->
+          <div class="inline-flex items-center p-1 rounded-full subtle-pill text-xs gap-0.5">
+            <button onclick="setMeterType('normal')" data-meter="normal" class="scenario-btn active px-3 py-1 rounded-full font-medium cursor-pointer">
+              มิเตอร์ปกติ
+            </button>
+            <button onclick="setMeterType('tou')" data-meter="tou" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer">
+              มิเตอร์ TOU
+            </button>
+          </div>
+
+          <!-- Editable Ft Button -->
+          <button
+            onclick="promptEditFt()"
+            title="แก้ไขค่า Ft (บาท/หน่วย)"
+            class="subtle-pill px-3 py-1.5 rounded-full text-[11px] font-medium hover:opacity-80 transition cursor-pointer tabular-nums"
+            style="color: var(--text-secondary);"
+          >
+            ปรับ Ft
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Today's Solar Production -->
+        <div class="rounded-2xl p-3.5" style="background: var(--surface-subtle);">
+          <p class="text-[11px]" style="color: var(--text-muted);">วันนี้ Solar ผลิตได้</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="summary-solar-kwh" class="text-lg font-semibold tabular-nums" style="color: var(--solar);">0.00 kWh</span>
+          </div>
+          <p id="tariff-rate-now" class="text-[10px] tabular-nums mt-0.5" style="color: var(--text-muted);">เรท 4.69 ฿/หน่วย</p>
+        </div>
+
+        <!-- Real-time Grid Cost per Hour -->
+        <div class="rounded-2xl p-3.5" style="background: var(--surface-subtle);">
+          <p class="text-[11px]" style="color: var(--text-muted);">ซื้อจากการไฟฟ้าตอนนี้</p>
+          <p id="grid-cost-hourly" class="text-lg font-semibold tabular-nums mt-0.5" style="color: var(--import);">฿0.0 / ชม.</p>
+          <p id="grid-kw-now" class="text-[10px] tabular-nums mt-0.5" style="color: var(--text-muted);">0.00 kW</p>
+        </div>
+
+        <!-- Today's Grid Purchase in Baht -->
+        <div class="rounded-2xl p-3.5" style="background: var(--surface-subtle);">
+          <p class="text-[11px]" style="color: var(--text-muted);">ซื้อไฟการไฟฟ้าวันนี้</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="grid-cost-today" class="text-lg font-semibold tabular-nums" style="color: var(--text-primary);">฿0</span>
+            <span id="grid-kwh-today" class="text-[11px] tabular-nums" style="color: var(--text-muted);">(0.0 kWh)</span>
+          </div>
+          <p id="grid-purchase-note" class="text-[10px] mt-0.5 truncate" style="color: var(--text-muted);">จากข้อมูล Siseli</p>
+        </div>
+
+        <!-- Today's Solar Savings in Baht -->
+        <div class="rounded-2xl p-3.5" style="background: var(--surface-subtle);">
+          <p class="text-[11px]" style="color: var(--text-muted);">วันนี้ประหยัดไป</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="solar-savings-baht" class="text-lg font-semibold tabular-nums" style="color: var(--export);">฿0</span>
+            <span id="solar-kwh-today" class="text-[11px] tabular-nums" style="color: var(--text-muted);">(0.0 kWh)</span>
+          </div>
+          <p class="text-[10px] mt-0.5" style="color: var(--text-muted);">คิดจากยอดผลิตวันนี้</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Carrier In The Air (AC Energy Monitoring Card) -->
+    <section class="surface-card rounded-3xl p-5 md:p-6 animate-in delay-2">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: var(--load-soft); color: var(--load);">
+            <i data-lucide="wind" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-medium" style="color: var(--text-primary);">แอร์ Carrier (In The Air)</h3>
+              <span id="carrier-status-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full subtle-pill" style="color: var(--text-muted);">
+                ยังไม่เชื่อมต่อ
+              </span>
+            </div>
+            <p id="carrier-subtitle" class="text-[11px] mt-0.5" style="color: var(--text-secondary);">
+              เชื่อมต่อบัญชีแอป Carrier In The Air เพื่อดูค่าไฟแอร์รายชั่วโมงและรายวัน
+            </p>
+          </div>
+        </div>
+
+        <button
+          id="carrier-connect-btn"
+          onclick="openCarrierModal()"
+          class="subtle-pill px-3.5 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 hover:opacity-85 active:scale-95 transition cursor-pointer self-start sm:self-auto"
+          style="color: var(--text-primary);"
+        >
+          <i data-lucide="link" class="w-3.5 h-3.5" style="color: var(--load);"></i>
+          <span id="carrier-btn-label">เชื่อมต่อแอร์ Carrier</span>
+        </button>
+      </div>
+
+      <!-- Carrier Live Stats (shown when connected) -->
+      <div id="carrier-stats-grid" class="hidden grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+        <div class="rounded-2xl p-3.5" style="background: var(--surface-subtle);">
+          <p class="text-[11px]" style="color: var(--text-muted);">ค่าไฟแอร์วันนี้</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="carrier-today-baht" class="text-lg font-semibold tabular-nums" style="color: var(--load);">฿0</span>
+            <span id="carrier-today-kwh" class="text-[11px] tabular-nums" style="color: var(--text-muted);">(0.00 kWh)</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl p-3.5" style="background: var(--surface-subtle);">
+          <p class="text-[11px]" style="color: var(--text-muted);">ชั่วโมงล่าสุด</p>
+          <p id="carrier-latest-wh" class="text-lg font-semibold tabular-nums mt-0.5" style="color: var(--text-primary);">0 Wh</p>
+        </div>
+
+        <div class="rounded-2xl p-3.5 flex flex-col justify-between" style="background: var(--surface-subtle);">
+          <p class="text-[11px] mb-1.5" style="color: var(--text-muted);">กราฟแอร์รายชั่วโมงวันนี้ (00–23 น.)</p>
+          <div id="carrier-sparkline" class="flex items-end gap-0.5 h-7"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Analytics Row: Today's Power Curve + System Vitals -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4 animate-in delay-3">
+      <!-- 24h Power Curve Chart -->
+      <div class="surface-card rounded-3xl p-6 lg:col-span-2 flex flex-col justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-medium" style="color: var(--text-primary);">กราฟกำลังไฟฟ้ารายวัน</h3>
+              <span id="chart-peak-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full tabular-nums" style="background: var(--solar-soft); color: var(--solar);">
+                Peak -- kW
+              </span>
+            </div>
+            <p id="chart-subtitle" class="text-xs mt-0.5" style="color: var(--text-secondary);">กำลังผลิตไฟฟ้าจากโซลาร์เซลล์ตลอดวัน (kW)</p>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 text-xs" style="color: var(--text-secondary);">
+              <span class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full" style="background: var(--solar);"></span>
+                Solar PV
+              </span>
+              <span id="legend-load" class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full" style="background: var(--load);"></span>
+                Load
+              </span>
+              <span id="legend-ac" class="hidden flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full" style="background: var(--battery);"></span>
+                แอร์ Carrier
+              </span>
+            </div>
+
+            <!-- Minimal Date Stepper -->
+            <div class="inline-flex items-center rounded-full subtle-pill p-0.5 text-xs">
+              <button
+                onclick="shiftChartDate(-1)"
+                title="วันก่อนหน้า"
+                class="p-1.5 rounded-full hover:opacity-75 transition cursor-pointer"
+                style="color: var(--text-secondary);"
+              >
+                <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+              </button>
+              <span id="chart-date-label" class="px-2 text-[11px] font-medium tabular-nums" style="color: var(--text-primary);">วันนี้</span>
+              <button
+                id="chart-next-day"
+                onclick="shiftChartDate(1)"
+                title="วันถัดไป"
+                class="p-1.5 rounded-full hover:opacity-75 transition cursor-pointer disabled:opacity-30"
+                style="color: var(--text-secondary);"
+                disabled
+              >
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative w-full h-52" id="chart-container">
+          <svg id="power-chart" viewBox="0 0 600 200" class="w-full h-full overflow-visible"></svg>
+          <div
+            id="chart-tooltip"
+            class="chart-tooltip opacity-0 absolute top-2 right-2 surface-card rounded-xl px-3 py-2 text-xs tabular-nums"
+          ></div>
+        </div>
+      </div>
+
+      <!-- System Vitals & Self-Sufficiency Ring -->
+      <div class="surface-card rounded-3xl p-6 flex flex-col justify-between">
+        <div>
+          <h3 class="text-sm font-medium" style="color: var(--text-primary);">พึ่งพาพลังงานสะอาด</h3>
+          <p class="text-xs mt-0.5" style="color: var(--text-secondary);">สัดส่วนไฟที่ผลิตใช้เองวันนี้</p>
+        </div>
+
+        <div class="my-5 flex items-center justify-center">
+          <div class="relative w-32 h-32">
+            <svg viewBox="0 0 120 120" class="w-full h-full -rotate-90">
+              <circle cx="60" cy="60" r="48" fill="none" stroke="var(--surface-subtle)" stroke-width="9" />
+              <circle
+                id="self-ring"
+                cx="60"
+                cy="60"
+                r="48"
+                fill="none"
+                stroke="var(--export)"
+                stroke-width="9"
+                stroke-linecap="round"
+                stroke-dasharray="301.59"
+                stroke-dashoffset="301.59"
+                class="ring-progress"
+              />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span id="self-sufficiency-pct" class="text-2xl font-semibold tabular-nums">0%</span>
+              <span class="text-[10px] uppercase tracking-wider" style="color: var(--text-muted);">Clean Energy</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-3 border-t text-xs" style="border-color: var(--border);">
+          <div>
+            <p id="vital-left-label" class="text-[11px]" style="color: var(--text-muted);">PV1 / PV2 Strings</p>
+            <p id="inverter-temp" class="font-medium tabular-nums mt-0.5">--</p>
+          </div>
+          <div>
+            <p class="text-[11px]" style="color: var(--text-muted);">ผลิตสะสมทั้งหมด</p>
+            <p id="total-yield" class="font-medium tabular-nums mt-0.5">-- kWh</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- ==================== ANALYTICS DASHBOARD VIEW ==================== -->
+    <div id="view-analytics" class="hidden space-y-6">
+      <!-- Date Range & Custom Date Picker Bar -->
+      <section class="surface-card rounded-3xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-medium" style="color: var(--text-primary);">Dashboard สรุปพลังงาน & ค่าไฟรายวัน</h2>
+          <p id="analytics-range-subtitle" class="text-xs mt-0.5" style="color: var(--text-secondary);">
+            ดูเปรียบเทียบการผลิตโซลาร์ การซื้อไฟการไฟฟ้า และค่าไฟย้อนหลังแบบละเอียด
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Presets -->
+          <div class="inline-flex items-center p-1 rounded-full subtle-pill text-xs gap-0.5">
+            <button onclick="setAnalyticsPreset(1)" data-preset="1" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer">วันนี้</button>
+            <button onclick="setAnalyticsPreset(7)" data-preset="7" class="scenario-btn active px-3 py-1 rounded-full font-medium cursor-pointer">7 วัน</button>
+            <button onclick="setAnalyticsPreset(14)" data-preset="14" class="scenario-btn px-3 py-1 rounded-full font-medium cursor-pointer">14 วัน</button>
+          </div>
+
+          <!-- Custom Date Range Picker -->
+          <div class="flex items-center gap-1.5 subtle-pill px-3 py-1.5 rounded-full text-xs">
+            <input id="analytics-from" type="date" class="bg-transparent outline-none text-xs tabular-nums" style="color: var(--text-primary);" />
+            <span style="color: var(--text-muted);">–</span>
+            <input id="analytics-to" type="date" class="bg-transparent outline-none text-xs tabular-nums" style="color: var(--text-primary);" />
+            <button
+              onclick="loadAnalyticsRange()"
+              class="ml-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium cursor-pointer transition hover:opacity-85"
+              style="background: var(--text-primary); color: var(--surface);"
+            >
+              ดูข้อมูล
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 Period Summary KPI Cards -->
+      <section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="surface-card rounded-2xl p-5">
+          <p class="text-xs" style="color: var(--text-secondary);">Solar ผลิตได้รวม</p>
+          <p id="an-pv-kwh" class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--solar);">0.0 kWh</p>
+          <p id="an-pv-sub" class="text-[11px] mt-1.5 tabular-nums" style="color: var(--text-muted);">เฉลี่ย 0.0 kWh/วัน</p>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5">
+          <p class="text-xs" style="color: var(--text-secondary);">ซื้อไฟการไฟฟ้ารวม</p>
+          <p id="an-grid-kwh" class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--import);">0.0 kWh</p>
+          <p id="an-grid-baht" class="text-[11px] mt-1.5 tabular-nums font-medium" style="color: var(--import);">ค่าไฟ ~฿0</p>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5">
+          <p class="text-xs" style="color: var(--text-secondary);">ใช้ไฟในบ้านรวม</p>
+          <p id="an-load-kwh" class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--load);">0.0 kWh</p>
+          <p id="an-clean-pct" class="text-[11px] mt-1.5 tabular-nums" style="color: var(--text-muted);">พึ่งพาโซลาร์ 0%</p>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5">
+          <p class="text-xs" style="color: var(--text-secondary);">แอร์ Carrier รวม</p>
+          <p id="an-ac-kwh" class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--battery);">-- kWh</p>
+          <p id="an-ac-baht" class="text-[11px] mt-1.5 tabular-nums" style="color: var(--text-muted);">ยังไม่ได้เชื่อมต่อแอร์</p>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5 col-span-2 lg:col-span-1">
+          <p class="text-xs" style="color: var(--text-secondary);">ประหยัดค่าไฟรวม</p>
+          <p id="an-savings-baht" class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--export);">฿0</p>
+          <p id="an-co2-sub" class="text-[11px] mt-1.5 tabular-nums" style="color: var(--text-muted);">ลด CO₂ 0 kg</p>
+        </div>
+      </section>
+
+      <!-- Chart 1: Multi-Day Comparison Bar Chart (Solar vs Grid Purchase vs Carrier AC) -->
+      <section class="surface-card rounded-3xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-sm font-medium" style="color: var(--text-primary);">กราฟเปรียบเทียบรายวัน (Solar vs การไฟฟ้า vs แอร์)</h3>
+            <p class="text-xs mt-0.5" style="color: var(--text-secondary);">คลิกที่แท่งกราฟของวันใดก็ได้เพื่อดูกราฟละเอียดทุก 5 นาทีของวันนั้น</p>
+          </div>
+          <div class="flex items-center gap-4 text-xs" style="color: var(--text-secondary);">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background: var(--solar);"></span>Solar ผลิตได้</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background: var(--import);"></span>ซื้อการไฟฟ้า</span>
+            <span id="an-bar-legend-ac" class="hidden flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background: var(--battery);"></span>แอร์ Carrier</span>
+          </div>
+        </div>
+        <div class="relative w-full h-56">
+          <svg id="analytics-bar-chart" viewBox="0 0 760 210" class="w-full h-full overflow-visible"></svg>
+          <div id="analytics-bar-tooltip" class="chart-tooltip opacity-0 absolute top-2 right-2 surface-card rounded-xl px-3 py-2 text-xs tabular-nums"></div>
+        </div>
+      </section>
+
+      <!-- Chart 2: Detailed Intraday 5-Min Curve for Selected Day -->
+      <section class="surface-card rounded-3xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-sm font-medium" style="color: var(--text-primary);">กราฟละเอียดรายวัน: <span id="an-detail-date" class="tabular-nums">--</span></h3>
+              <span id="an-detail-peak" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full tabular-nums" style="background: var(--solar-soft); color: var(--solar);">Peak -- kW</span>
+              <span id="an-detail-carrier" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full tabular-nums" style="background: var(--battery-soft); color: var(--battery);">แอร์ Carrier -- kWh</span>
+            </div>
+            <p class="text-xs mt-0.5" style="color: var(--text-secondary);">กำลังผลิต Solar PV เทียบกับ Home Load และแอร์ Carrier ตลอดทั้งวัน (kW)</p>
+          </div>
+          <div class="flex items-center gap-4 text-xs" style="color: var(--text-secondary);">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--solar);"></span>Solar PV</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--load);"></span>Home Load</span>
+            <span id="an-detail-legend-ac" class="hidden flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--battery);"></span>แอร์ Carrier</span>
+          </div>
+        </div>
+        <div class="relative w-full h-52">
+          <svg id="analytics-detail-chart" viewBox="0 0 760 200" class="w-full h-full overflow-visible"></svg>
+          <div id="analytics-detail-tooltip" class="chart-tooltip opacity-0 absolute top-2 right-2 surface-card rounded-xl px-3 py-2 text-xs tabular-nums"></div>
+        </div>
+      </section>
+
+      <!-- Daily Breakdown Table -->
+      <section class="surface-card rounded-3xl p-6 overflow-x-auto">
+        <h3 class="text-sm font-medium mb-3" style="color: var(--text-primary);">ตารางสรุปรายวัน</h3>
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b" style="border-color: var(--border); color: var(--text-muted);">
+              <th class="py-2.5 pr-4 font-medium">วันที่</th>
+              <th class="py-2.5 px-3 font-medium text-right">Solar (kWh)</th>
+              <th class="py-2.5 px-3 font-medium text-right">ซื้อการไฟฟ้า (kWh)</th>
+              <th class="py-2.5 px-3 font-medium text-right">ใช้ไฟรวม (kWh)</th>
+              <th class="py-2.5 px-3 font-medium text-right">แอร์ Carrier (kWh/฿)</th>
+              <th class="py-2.5 px-3 font-medium text-right">พึ่งพาโซลาร์</th>
+              <th class="py-2.5 px-3 font-medium text-right">ค่าไฟที่ซื้อ (฿)</th>
+              <th class="py-2.5 pl-3 font-medium text-right">ประหยัดได้ (฿)</th>
+            </tr>
+          </thead>
+          <tbody id="analytics-table-body" class="tabular-nums divide-y" style="border-color: var(--border);"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- Collapsible Siseli API Inspector & Debug Panel -->
+    <section class="surface-card rounded-2xl overflow-hidden animate-in delay-4">
+      <button
+        onclick="toggleDebugPanel()"
+        class="w-full px-5 py-4 flex items-center justify-between text-left hover:opacity-85 transition cursor-pointer"
+      >
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="terminal" class="w-4 h-4" style="color: var(--text-muted);"></i>
+          <span class="text-xs font-medium" style="color: var(--text-secondary);">
+            Siseli Cloud API Inspector & JSON Debug
+          </span>
+        </div>
+        <i id="debug-chevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-300" style="color: var(--text-muted);"></i>
+      </button>
+
+      <div id="debug-accordion" class="accordion-content">
+        <div class="accordion-inner">
+          <div class="px-5 pb-5 space-y-3 border-t pt-4" style="border-color: var(--border);">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--text-secondary);">
+              <span>
+                ใส่ค่า <code class="px-1.5 py-0.5 rounded subtle-pill">SISELI_API_URL</code> และ
+                <code class="px-1.5 py-0.5 rounded subtle-pill">SISELI_TOKEN</code> ในไฟล์ <code class="px-1.5 py-0.5 rounded subtle-pill">.env</code> เพื่อเชื่อมต่อข้อมูลจริงจาก solar.siseli.com
+              </span>
+              <button
+                onclick="copyRawJson()"
+                id="copy-json-btn"
+                class="subtle-pill px-3 py-1 rounded-lg text-xs font-medium hover:opacity-80 transition cursor-pointer"
+              >
+                คัดลอก JSON
+              </button>
+            </div>
+            <pre
+              id="raw-json"
+              class="p-4 rounded-xl text-[11px] leading-relaxed overflow-x-auto max-h-60 font-mono"
+              style="background: var(--surface-subtle); color: var(--text-primary);"
+            >กำลังเชื่อมต่อ API...</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Minimal Login / Token Expired Modal -->
+  <div
+    id="login-modal"
+    class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+    onclick="if (event.target === this) closeLoginModal()"
+  >
+    <div class="modal-panel surface-card w-full max-w-md rounded-3xl p-6 md:p-7 relative">
+      <button
+        onclick="closeLoginModal()"
+        title="ปิดหน้าต่าง"
+        class="absolute top-5 right-5 p-1.5 rounded-full hover:opacity-75 transition cursor-pointer"
+        style="color: var(--text-muted);"
+      >
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Header -->
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-2xl flex items-center justify-center" style="background: var(--solar-soft); color: var(--solar);">
+          <i data-lucide="sun" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-medium" style="color: var(--text-primary);">เชื่อมต่อ Siseli Cloud</h2>
+          <p class="text-xs" style="color: var(--text-secondary);">เข้าสู่ระบบด้วยบัญชี Energy Lib หรืออัปเดต Iot-Token</p>
+        </div>
+      </div>
+
+      <!-- Token Expired Alert Banner (shown automatically on 401) -->
+      <div
+        id="expired-banner"
+        class="hidden mb-4 px-3.5 py-2.5 rounded-xl text-xs flex items-start gap-2"
+        style="background: var(--solar-soft); color: var(--solar);"
+      >
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+        <span>เซสชันหมดอายุ (Token Expired) กรุณาเข้าสู่ระบบใหม่เพื่อดึงข้อมูลเรียลไทม์ต่อ</span>
+      </div>
+
+      <!-- Auth Mode Segmented Tabs -->
+      <div class="grid grid-cols-2 p-1 rounded-xl subtle-pill text-xs mb-5">
+        <button
+          type="button"
+          onclick="switchAuthTab('credentials')"
+          id="tab-credentials"
+          class="scenario-btn active py-2 rounded-lg font-medium cursor-pointer"
+        >
+          บัญชี Energy Lib
+        </button>
+        <button
+          type="button"
+          onclick="switchAuthTab('token')"
+          id="tab-token"
+          class="scenario-btn py-2 rounded-lg font-medium cursor-pointer"
+        >
+          วาง Iot-Token
+        </button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" onsubmit="submitLogin(event)" class="space-y-3.5">
+        <!-- Credentials Fields -->
+        <div id="fields-credentials" class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">อีเมล / ชื่อผู้ใช้ (Siseli / Energy Lib)</label>
+            <input id="login-username" type="text" class="minimal-input" placeholder="name@example.com" autocomplete="username" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">รหัสผ่าน</label>
+            <input id="login-password" type="password" class="minimal-input" placeholder="••••••••" autocomplete="current-password" />
+          </div>
+          <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">
+            ระบบจะจดจำบัญชีเพื่อต่ออายุ <code class="px-1 py-0.5 rounded subtle-pill">Iot-Token</code> ให้อัตโนมัติเมื่อหมดอายุ
+          </p>
+          <input id="login-url" type="hidden" value="https://solar.siseli.com/apis/login/account" />
+        </div>
+
+        <!-- Token Fields -->
+        <div id="fields-token" class="hidden space-y-3">
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">Iot-Token</label>
+            <input id="login-token" type="text" class="minimal-input font-mono text-xs" placeholder="7BE5571B4F6C96C46463861EBC94AE49" />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-2">
+              <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">Data API URL</label>
+              <input id="login-api-url" type="url" class="minimal-input font-mono text-xs" placeholder="https://solar.siseli.com/api/..." />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">Method</label>
+              <select id="login-method" class="minimal-input text-xs">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feedback message -->
+        <p id="login-feedback" class="hidden text-xs px-3 py-2 rounded-xl"></p>
+
+        <!-- Submit Button -->
+        <button
+          id="login-submit-btn"
+          type="submit"
+          class="w-full py-2.5 rounded-xl text-xs font-medium text-white transition active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+          style="background: var(--text-primary); color: var(--surface);"
+        >
+          <span>เข้าสู่ระบบและเชื่อมต่อ</span>
+        </button>
+
+        <!-- Footer actions -->
+        <div class="flex items-center justify-between pt-2 text-[11px]" style="color: var(--text-muted);">
+          <span id="auth-token-preview" class="font-mono"></span>
+          <button
+            type="button"
+            id="logout-btn"
+            onclick="logoutSession()"
+            class="hidden hover:underline cursor-pointer"
+            style="color: var(--text-secondary);"
+          >
+            ออกจากระบบ (ใช้ Demo)
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Minimal Carrier In The Air Login Modal -->
+  <div
+    id="carrier-modal"
+    class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+    onclick="if (event.target === this) closeCarrierModal()"
+  >
+    <div class="modal-panel surface-card w-full max-w-sm rounded-3xl p-6 relative">
+      <button
+        onclick="closeCarrierModal()"
+        title="ปิดหน้าต่าง"
+        class="absolute top-5 right-5 p-1.5 rounded-full hover:opacity-75 transition cursor-pointer"
+        style="color: var(--text-muted);"
+      >
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-2xl flex items-center justify-center" style="background: var(--load-soft); color: var(--load);">
+          <i data-lucide="wind" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-medium" style="color: var(--text-primary);">เชื่อมต่อ Carrier In The Air</h2>
+          <p class="text-xs" style="color: var(--text-secondary);">ดึงค่าไฟแอร์ (kWh / บาท) มารวมใน Dashboard</p>
+        </div>
+      </div>
+
+      <form onsubmit="submitCarrierLogin(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">Username (Carrier In The Air)</label>
+          <input id="carrier-username" type="text" class="minimal-input" value="merzbenz5" placeholder="merzbenz5" autocomplete="username" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium mb-1" style="color: var(--text-secondary);">Password</label>
+          <input id="carrier-password" type="password" class="minimal-input" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+
+        <p id="carrier-feedback" class="hidden text-xs px-3 py-2 rounded-xl"></p>
+
+        <button
+          id="carrier-submit-btn"
+          type="submit"
+          class="w-full py-2.5 rounded-xl text-xs font-medium transition active:scale-[0.99] cursor-pointer"
+          style="background: var(--text-primary); color: var(--surface);"
+        >
+          เชื่อมต่อบัญชี Carrier
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="app.js"></script>
+  <script type="module">
+    import { Solar3DScene } from './scene3d.js';
+    const canvasWrap = document.getElementById('solar-3d-canvas');
+    if (canvasWrap) {
+      window.solar3d = new Solar3DScene(canvasWrap);
+      if (window.latestEnergyState) {
+        window.solar3d.updateState(window.latestEnergyState);
+      }
+    }
+  </script>
+</body>
+</html>

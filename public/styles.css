@@ -1,0 +1,351 @@
+:root {
+  --bg: #f8f9fb;
+  --surface: #ffffff;
+  --surface-subtle: #f3f5f8;
+  --border: rgba(15, 23, 42, 0.07);
+  --border-strong: rgba(15, 23, 42, 0.12);
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 30px -16px rgba(15, 23, 42, 0.08);
+  --shadow-hover: 0 2px 6px rgba(15, 23, 42, 0.04), 0 16px 36px -16px rgba(15, 23, 42, 0.12);
+
+  --solar: #f59e0b;
+  --solar-soft: rgba(245, 158, 11, 0.12);
+  --load: #0ea5e9;
+  --load-soft: rgba(14, 165, 233, 0.11);
+  --export: #10b981;
+  --export-soft: rgba(16, 185, 129, 0.12);
+  --import: #6366f1;
+  --import-soft: rgba(99, 102, 241, 0.12);
+  --battery: #14b8a6;
+  --battery-soft: rgba(20, 184, 166, 0.12);
+
+  --pipe-track: #e2e8f0;
+  --house-stroke: #1e293b;
+  --house-fill: #ffffff;
+  --house-roof: #f1f5f9;
+  --grid-stroke: #475569;
+}
+
+[data-theme="dark"] {
+  --bg: #0b0f17;
+  --surface: #121826;
+  --surface-subtle: #182032;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
+  --shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.3), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+
+  --pipe-track: #243047;
+  --house-stroke: #e2e8f0;
+  --house-fill: #172033;
+  --house-roof: #1e293b;
+  --grid-stroke: #cbd5e1;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  font-family: 'Prompt', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Minimal 3D Tactile Surface Cards */
+.surface-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 2px 4px rgba(15, 23, 42, 0.03),
+    0 14px 34px -16px rgba(15, 23, 42, 0.11);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
+    border-color 0.25s ease,
+    background-color 0.35s ease;
+}
+
+[data-theme="dark"] .surface-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 10px rgba(0, 0, 0, 0.3),
+    0 18px 40px -18px rgba(0, 0, 0, 0.65);
+}
+
+.surface-card.interactive:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 18px rgba(15, 23, 42, 0.06),
+    0 24px 44px -18px rgba(15, 23, 42, 0.16);
+  border-color: var(--border-strong);
+}
+
+/* 3D Scene Stage & Floating Glass HUD Badges */
+.stage-3d-wrap {
+  background: radial-gradient(ellipse at 50% 25%, rgba(254, 243, 199, 0.35) 0%, rgba(241, 245, 249, 0.45) 55%, transparent 100%);
+  border-radius: 22px;
+}
+
+[data-theme="dark"] .stage-3d-wrap {
+  background: radial-gradient(ellipse at 50% 25%, rgba(245, 158, 11, 0.09) 0%, rgba(15, 23, 42, 0.55) 60%, transparent 100%);
+}
+
+.hud-pill {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 4px 14px -4px rgba(15, 23, 42, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.2s ease, background-color 0.3s ease;
+}
+
+[data-theme="dark"] .hud-pill {
+  background: rgba(18, 24, 38, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.5);
+}
+
+.ev-sim-btn.active {
+  background: var(--battery-soft);
+  color: var(--battery);
+  border-color: rgba(20, 184, 166, 0.35);
+}
+
+.subtle-pill {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+/* Entrance stagger */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in {
+  animation: fadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.delay-1 { animation-delay: 60ms; }
+.delay-2 { animation-delay: 120ms; }
+.delay-3 { animation-delay: 180ms; }
+.delay-4 { animation-delay: 240ms; }
+
+/* Live status breathing dot */
+@keyframes livePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.live-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: livePulse 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* SVG Animations */
+@keyframes slowSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.sun-rays-group {
+  transform-origin: 440px 58px;
+  animation: slowSpin 34s linear infinite;
+}
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+.float-subtle {
+  animation: gentleFloat 5s ease-in-out infinite;
+}
+
+@keyframes flowForward {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes flowReverse {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 36; }
+}
+
+.flow-track {
+  fill: none;
+  stroke: var(--pipe-track);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: stroke 0.35s ease;
+}
+
+.flow-stream {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 8 28;
+  opacity: 0;
+  transition: opacity 0.45s ease, stroke 0.45s ease;
+}
+
+.flow-stream.active-forward {
+  opacity: 1;
+  animation: flowForward var(--flow-speed, 1.4s) linear infinite;
+}
+
+.flow-stream.active-reverse {
+  opacity: 1;
+  animation: flowReverse var(--flow-speed, 1.4s) linear infinite;
+}
+
+.flow-glow {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: 0;
+  filter: blur(4px);
+  transition: opacity 0.45s ease, stroke 0.45s ease;
+}
+
+.flow-glow.active {
+  opacity: 0.22;
+}
+
+/* House window glow transition */
+.house-window {
+  transition: fill 0.6s ease, opacity 0.6s ease;
+}
+
+/* Ring progress gauge */
+.ring-progress {
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Segmented control pills */
+.scenario-btn {
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+}
+
+.scenario-btn:hover {
+  color: var(--text-primary);
+}
+
+.scenario-btn.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+/* Smooth accordion */
+.accordion-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.accordion-content.open {
+  grid-template-rows: 1fr;
+}
+.accordion-inner {
+  overflow: hidden;
+}
+
+/* Chart tooltip */
+.chart-tooltip {
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+/* Subtle custom scrollbar */
+pre::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+pre::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+/* Minimal Modal Backdrop & Transition */
+.modal-backdrop {
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.modal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-panel {
+  transform: translateY(10px) scale(0.98);
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+
+.modal-backdrop.open .modal-panel {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+.minimal-input {
+  width: 100%;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: 12px;
+  padding: 10px 13px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.minimal-input:focus {
+  border-color: var(--solar);
+  background: var(--surface);
+}
+
+.minimal-input::placeholder {
+  color: var(--text-muted);
+}
