@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "env:push": "bash scripts/env-push.sh",
+    "env:pull": "bash scripts/env-pull.sh"
   },
   "dependencies": {
     "axios": "^1.7.9",
