@@ -1031,6 +1031,8 @@ async function loadAnalyticsRange() {
 
     if (sub) sub.textContent = `สรุปข้อมูล ${days.length} วัน (${fromStr} ถึง ${toStr}) • เรท ${rate.toFixed(2)} ฿/หน่วย`;
 
+    latestAnalyticsDays = days;
+    updateTouForecastUI();
     renderAnalyticsBarChart(days, rate, carrierConnected);
     renderAnalyticsTable(days, rate, carrierConnected);
 
@@ -1038,6 +1040,175 @@ async function loadAnalyticsRange() {
     loadAnalyticsDetailDay(lastDay);
   } catch (err) {
     if (sub) sub.textContent = 'เกิดข้อผิดพลาดในการโหลดข้อมูล: ' + err.message;
+  }
+}
+
+let latestAnalyticsDays = [];
+
+function calcNormalMonthlyBill(totalKwh, ft) {
+  // MEA/PEA 1.2 Progressive Residential (>150 units/month)
+  const tier1 = Math.min(totalKwh, 150) * 3.2484;
+  const tier2 = Math.min(Math.max(0, totalKwh - 150), 250) * 4.2218;
+  const tier3 = Math.max(0, totalKwh - 400) * 4.4217;
+  const serviceFee = 38.22;
+  const subtotal = tier1 + tier2 + tier3 + serviceFee + totalKwh * ft;
+  return subtotal * 1.07;
+}
+
+function calcTouMonthlyBill(onPeakKwh, offPeakKwh, ft) {
+  // MEA/PEA 1.3 TOU (<12kV)
+  const totalKwh = onPeakKwh + offPeakKwh;
+  const energyCost = onPeakKwh * 5.7982 + offPeakKwh * 2.6369;
+  const serviceFee = 24.62;
+  const subtotal = energyCost + serviceFee + totalKwh * ft;
+  return subtotal * 1.07;
+}
+
+function updateTouForecastUI() {
+  const days = latestAnalyticsDays;
+  if (!Array.isArray(days) || days.length === 0) return;
+
+  const { ft } = getCurrentTariffInfo();
+  const nightKwhPerDay = Number(document.getElementById('tou-night-slider')?.value ?? 8);
+  const evMonthlyKwh = Number(document.getElementById('tou-ev-slider')?.value ?? 150);
+  const evPowerKw = Number(document.getElementById('ev-power-slider')?.value ?? 3.0);
+  const evAmps = Math.round(evPowerKw / 0.23);
+
+  const nightValEl = document.getElementById('tou-night-val');
+  const evValEl = document.getElementById('tou-ev-val');
+  const evPowerValEl = document.getElementById('ev-power-val');
+  if (nightValEl) nightValEl.textContent = `${nightKwhPerDay} kWh/คืน`;
+  if (evValEl) evValEl.textContent = `${evMonthlyKwh} kWh/ด.`;
+  if (evPowerValEl) evPowerValEl.textContent = `${evPowerKw.toFixed(1)} kW (${evAmps}A)`;
+
+  const usableDays = days.length > 1 ? days.filter((d) => (d.sampleCount || 0) >= 20 || d.gridPurchaseKwh > 1) : days;
+  const activeDays = usableDays.length > 0 ? usableDays : days;
+  const nDays = activeDays.length;
+
+  let sumOnPeakDaytime = 0;
+  let sumOffPeakDaytime = 0;
+  let sumPv = 0;
+  let sumLoad = 0;
+  let sumPeakKw = 0;
+
+  activeDays.forEach((d) => {
+    sumPv += Number(d.pvKwh || 0);
+    sumLoad += Number(d.loadKwh || d.pvKwh + d.gridPurchaseKwh || 0);
+    sumPeakKw += Number(d.peakPvKw || 0);
+
+    const onP = Number(d.onPeakPurchaseKwh ?? 0);
+    const offP = Number(d.offPeakPurchaseKwh ?? 0);
+    if (onP > 0 || offP > 0) {
+      sumOnPeakDaytime += onP;
+      sumOffPeakDaytime += offP;
+    } else {
+      const dow = new Date(`${d.date}T12:00:00+07:00`).getDay();
+      const isWk = dow >= 1 && dow <= 5;
+      if (isWk) sumOnPeakDaytime += Number(d.gridPurchaseKwh || 0) * 0.82;
+      else sumOffPeakDaytime += Number(d.gridPurchaseKwh || 0);
+    }
+  });
+
+  const scaleToMonth = 30 / Math.max(1, nDays);
+  const avgPvDay = sumPv / Math.max(1, nDays);
+  const avgLoadDay = sumLoad / Math.max(1, nDays);
+  const avgPeakKw = sumPeakKw / Math.max(1, nDays);
+
+  // Estimate daytime Solar headroom at midday (10:00-14:00) from real stats
+  const middayPvKw = Math.max(0.2, avgPeakKw > 0 ? avgPeakKw * 0.72 : avgPvDay / 6.0);
+  const middayHouseBaseKw = Math.max(0.3, (avgLoadDay / 11.5) * 0.75);
+  const solarHeadroomKw = Math.max(0, middayPvKw - middayHouseBaseKw);
+
+  // Plan A: Normal Meter + Charge EV during Daytime (Solar covers up to solarHeadroomKw, rest bought from Grid)
+  const solarShareForEv = evPowerKw > 0 ? Math.min(1, solarHeadroomKw / evPowerKw) : 0;
+  const evCoveredBySolarMonthly = evMonthlyKwh * solarShareForEv;
+  const evExtraGridDaytimeMonthly = evMonthlyKwh - evCoveredBySolarMonthly;
+
+  const baseHouseMonthlyGrid = (sumOnPeakDaytime + sumOffPeakDaytime) * scaleToMonth + nightKwhPerDay * 30;
+  const planATotalGridKwh = baseHouseMonthlyGrid + evExtraGridDaytimeMonthly;
+  const planABill = calcNormalMonthlyBill(planATotalGridKwh, ft);
+
+  // Plan B: TOU Meter + Charge EV at Night / Weekends (Off-Peak)
+  const planBOnPeakKwh = sumOnPeakDaytime * scaleToMonth;
+  const planBOffPeakKwh = sumOffPeakDaytime * scaleToMonth + nightKwhPerDay * 30 + evMonthlyKwh;
+  const planBTotalGridKwh = planBOnPeakKwh + planBOffPeakKwh;
+  const planBBill = calcTouMonthlyBill(planBOnPeakKwh, planBOffPeakKwh, ft);
+
+  // Positive = Plan B (TOU + Night EV) is cheaper than Plan A (Normal + Day Solar EV)
+  const monthlySavings = planABill - planBBill;
+  const yearlySavings = monthlySavings * 12;
+
+  const solarSharePct = Math.round(solarShareForEv * 100);
+  const onPeakPct = planBTotalGridKwh > 0 ? Math.round((planBOnPeakKwh / planBTotalGridKwh) * 100) : 0;
+  const offPeakPct = Math.max(0, 100 - onPeakPct);
+
+  const sampleNote = document.getElementById('tou-sample-note');
+  if (sampleNote) sampleNote.textContent = `อ้างอิงสถิติจริง ${nDays} วัน (ขยายเป็น 30 วัน/เดือน)`;
+
+  // Plan A Card
+  document.getElementById('tou-normal-bill').innerHTML =
+    `฿${Math.round(planABill).toLocaleString()} <span class="text-xs font-normal" style="color: var(--text-muted);">/ เดือน</span>`;
+  document.getElementById('tou-normal-meta').textContent =
+    `ซื้อไฟรวม ${Math.round(planATotalGridKwh).toLocaleString()} kWh (โซลาร์ช่วยรถ ~${Math.round(evCoveredBySolarMonthly)} kWh • ซื้อเพิ่มให้รถ ~${Math.round(evExtraGridDaytimeMonthly)} kWh)`;
+
+  // Plan B Card
+  document.getElementById('tou-bill').innerHTML =
+    `฿${Math.round(planBBill).toLocaleString()} <span class="text-xs font-normal" style="color: var(--text-muted);">/ เดือน</span>`;
+  document.getElementById('tou-meta').textContent =
+    `ซื้อไฟรวม ${Math.round(planBTotalGridKwh).toLocaleString()} kWh • เฉลี่ย ${(planBTotalGridKwh > 0 ? planBBill / planBTotalGridKwh : 0).toFixed(2)} ฿/หน่วย (รวมค่าบริการ ฿24.62)`;
+
+  // Bars
+  document.getElementById('ev-sim-solar-pct').textContent = `${solarSharePct}%`;
+  document.getElementById('ev-sim-solar-kwh').textContent = Math.round(evCoveredBySolarMonthly).toLocaleString();
+  document.getElementById('ev-sim-grid-kwh').textContent = Math.round(evExtraGridDaytimeMonthly).toLocaleString();
+  document.getElementById('ev-sim-solar-bar').style.width = `${solarSharePct}%`;
+  document.getElementById('ev-sim-grid-bar').style.width = `${100 - solarSharePct}%`;
+
+  document.getElementById('tou-onpeak-pct').textContent = `${onPeakPct}%`;
+  document.getElementById('tou-onpeak-kwh').textContent = Math.round(planBOnPeakKwh).toLocaleString();
+  document.getElementById('tou-offpeak-pct').textContent = `${offPeakPct}%`;
+  document.getElementById('tou-offpeak-kwh').textContent = Math.round(planBOffPeakKwh).toLocaleString();
+  document.getElementById('tou-onpeak-bar').style.width = `${onPeakPct}%`;
+  document.getElementById('tou-offpeak-bar').style.width = `${offPeakPct}%`;
+
+  // Verdict & Payback
+  const badge = document.getElementById('tou-verdict-badge');
+  const diffLabel = document.getElementById('tou-diff-label');
+  const diffMonthlyEl = document.getElementById('tou-diff-monthly');
+  const paybackEl = document.getElementById('tou-payback-meta');
+  const adviceEl = document.getElementById('tou-advice-box');
+  const meterSwitchCost = 6000;
+
+  if (monthlySavings >= 250) {
+    const paybackMonths = Math.max(1, Math.ceil(meterSwitchCost / monthlySavings));
+    badge.textContent = 'ติด TOU + ชาร์จกลางคืน คุ้มกว่า!';
+    badge.style.background = 'var(--export-soft)';
+    badge.style.color = 'var(--export)';
+    diffLabel.textContent = 'แผน B (TOU กลางคืน) ประหยัดกว่า แผน A';
+    diffMonthlyEl.textContent = `ประหยัด ฿${Math.round(monthlySavings).toLocaleString()} / เดือน`;
+    diffMonthlyEl.style.color = 'var(--export)';
+    paybackEl.textContent = `ต่อปี ~฿${Math.round(yearlySavings).toLocaleString()} • คืนทุนค่ามิเตอร์ (~฿6,000) ใน ~${paybackMonths} เดือน`;
+    adviceEl.innerHTML = `<strong style="color: var(--export);">สรุป: ติด TOU แล้วชาร์จกลางคืนคุ้มกว่าชาร์จกลางวัน!</strong> จากสถิติ ${nDays} วัน แดดกลางวันเฉลี่ย <strong>${middayPvKw.toFixed(2)} kW</strong> หักโหลดบ้าน (~${middayHouseBaseKw.toFixed(2)} kW) เหลือโซลาร์ให้รถได้ ~<strong>${solarHeadroomKw.toFixed(2)} kW</strong> — ถ้าชาร์จกลางวันที่ <strong>${evPowerKw.toFixed(1)} kW (${evAmps}A)</strong> ยังต้องซื้อไฟเพิ่มถึง <strong>~${Math.round(evExtraGridDaytimeMonthly)} kWh/เดือน</strong> การเปลี่ยนเป็น TOU และชาร์จช่วง Off-Peak (หลัง 22:00 น. / ส.–อา.) จึงถูกกว่าถึง <strong>฿${Math.round(monthlySavings).toLocaleString()}/เดือน</strong> ครับ`;
+  } else if (monthlySavings > 0) {
+    const paybackMonths = Math.ceil(meterSwitchCost / monthlySavings);
+    badge.textContent = 'TOU ถูกกว่าเล็กน้อย (ใกล้เคียงกัน)';
+    badge.style.background = 'var(--solar-soft)';
+    badge.style.color = 'var(--solar)';
+    diffLabel.textContent = 'แผน B (TOU กลางคืน) ประหยัดกว่า แผน A';
+    diffMonthlyEl.textContent = `ประหยัด ฿${Math.round(monthlySavings).toLocaleString()} / เดือน`;
+    diffMonthlyEl.style.color = 'var(--solar)';
+    paybackEl.textContent = `ต่อปี ~฿${Math.round(yearlySavings).toLocaleString()} • คืนทุนค่ามิเตอร์ใน ~${paybackMonths} เดือน`;
+    adviceEl.innerHTML = `<strong style="color: var(--solar);">สรุป: ใกล้เคียงกัน</strong> — ชาร์จกลางวัน (${evPowerKw.toFixed(1)} kW) โซลาร์ช่วยได้ <strong>${solarSharePct}%</strong> (ซื้อไฟเพิ่ม ~${Math.round(evExtraGridDaytimeMonthly)} kWh/ด.) แต่ถ้าเปลี่ยนเป็น TOU แล้วย้ายชาร์จไปหลัง 22:00 น. จะได้เรทถูกทั้งแอร์กลางคืนและรถ EV ประหยัดเพิ่ม <strong>฿${Math.round(monthlySavings).toLocaleString()}/เดือน</strong> ครับ`;
+  } else {
+    const extraCost = Math.abs(monthlySavings);
+    badge.textContent = 'มิเตอร์ปกติ + ชาร์จกลางวันคุ้มกว่า!';
+    badge.style.background = 'var(--solar-soft)';
+    badge.style.color = 'var(--solar)';
+    diffLabel.textContent = 'แผน A (ชาร์จ Solar กลางวัน) ถูกกว่า แผน B';
+    diffMonthlyEl.textContent = `ถูกกว่า ฿${Math.round(extraCost).toLocaleString()} / เดือน`;
+    diffMonthlyEl.style.color = 'var(--solar)';
+    paybackEl.textContent = `ประหยัดกว่าปีละ ~฿${Math.round(extraCost * 12).toLocaleString()} โดยไม่ต้องเสียค่าเปลี่ยนมิเตอร์`;
+    adviceEl.innerHTML = `<strong style="color: var(--solar);">สรุป: ยังไม่ต้องเปลี่ยนเป็น TOU!</strong> ที่ความแรงชาร์จ <strong>${evPowerKw.toFixed(1)} kW (${evAmps}A)</strong> โซลาร์กลางวันของบ้านคุณช่วยจ่ายให้รถได้ถึง <strong>${solarSharePct}%</strong> (ซื้อไฟเพิ่มแค่ ~<strong>${Math.round(evExtraGridDaytimeMonthly)} kWh/เดือน</strong>) ทำให้บิลรวมถูกกว่าการติด TOU ชาร์จกลางคืนอยู่ <strong>฿${Math.round(extraCost).toLocaleString()}/เดือน</strong> ครับ`;
   }
 }
 
@@ -1120,7 +1291,17 @@ function renderAnalyticsBarChart(days, rate, carrierConnected = false) {
 
 function renderAnalyticsTable(days, rate, carrierConnected = false) {
   const tbody = document.getElementById('analytics-table-body');
+  const tfoot = document.getElementById('analytics-table-foot');
+  const pill = document.getElementById('analytics-table-summary-pill');
   if (!tbody) return;
+
+  let sumPv = 0;
+  let sumGrid = 0;
+  let sumLoad = 0;
+  let sumAc = 0;
+  let sumCostBaht = 0;
+  let sumSaveBaht = 0;
+
   tbody.innerHTML = [...days]
     .reverse()
     .map((d) => {
@@ -1128,8 +1309,17 @@ function renderAnalyticsTable(days, rate, carrierConnected = false) {
       const cleanPct = load > 0 ? Math.min(100, Math.round((d.pvKwh / load) * 100)) : 0;
       const costBaht = Math.round(d.gridPurchaseKwh * rate);
       const saveBaht = Math.round(d.pvKwh * rate);
+      const acKwh = Number(d.acKwh || 0);
+
+      sumPv += d.pvKwh;
+      sumGrid += d.gridPurchaseKwh;
+      sumLoad += load;
+      sumAc += acKwh;
+      sumCostBaht += costBaht;
+      sumSaveBaht += saveBaht;
+
       const acCell = carrierConnected
-        ? `${Number(d.acKwh || 0).toFixed(2)} / ฿${Math.round((d.acKwh || 0) * rate)}`
+        ? `${acKwh.toFixed(2)} / ฿${Math.round(acKwh * rate)}`
         : '--';
       return `
         <tr onclick="loadAnalyticsDetailDay('${d.date}')" class="hover:bg-slate-500/5 cursor-pointer transition">
@@ -1139,12 +1329,36 @@ function renderAnalyticsTable(days, rate, carrierConnected = false) {
           <td class="py-2.5 px-3 text-right" style="color: var(--text-primary);">${load.toFixed(1)}</td>
           <td class="py-2.5 px-3 text-right" style="color: var(--battery);">${acCell}</td>
           <td class="py-2.5 px-3 text-right" style="color: var(--text-secondary);">${cleanPct}%</td>
-          <td class="py-2.5 px-3 text-right" style="color: var(--import);">฿${costBaht.toLocaleString()}</td>
+          <td class="py-2.5 px-3 text-right font-medium" style="color: var(--import);">฿${costBaht.toLocaleString()}</td>
           <td class="py-2.5 pl-3 text-right font-medium" style="color: var(--export);">฿${saveBaht.toLocaleString()}</td>
         </tr>
       `;
     })
     .join('');
+
+  const totalCleanPct = sumLoad > 0 ? Math.min(100, Math.round((sumPv / sumLoad) * 100)) : 0;
+  const totalAcCell = carrierConnected
+    ? `${sumAc.toFixed(2)} / ฿${Math.round(sumAc * rate).toLocaleString()}`
+    : '--';
+
+  if (tfoot) {
+    tfoot.innerHTML = `
+      <tr style="background: var(--surface-subtle);">
+        <td class="py-3 pr-4" style="color: var(--text-primary);">รวม (${days.length} วัน)</td>
+        <td class="py-3 px-3 text-right" style="color: var(--solar);">${sumPv.toFixed(1)}</td>
+        <td class="py-3 px-3 text-right" style="color: var(--import);">${sumGrid.toFixed(1)}</td>
+        <td class="py-3 px-3 text-right" style="color: var(--text-primary);">${sumLoad.toFixed(1)}</td>
+        <td class="py-3 px-3 text-right" style="color: var(--battery);">${totalAcCell}</td>
+        <td class="py-3 px-3 text-right" style="color: var(--text-secondary);">${totalCleanPct}%</td>
+        <td class="py-3 px-3 text-right" style="color: var(--import);">฿${sumCostBaht.toLocaleString()}</td>
+        <td class="py-3 pl-3 text-right" style="color: var(--export);">฿${sumSaveBaht.toLocaleString()}</td>
+      </tr>
+    `;
+  }
+
+  if (pill) {
+    pill.textContent = `รวม ${days.length} วัน • ต้องจ่ายการไฟฟ้า ฿${sumCostBaht.toLocaleString()}`;
+  }
 }
 
 async function loadAnalyticsDetailDay(dateStr) {

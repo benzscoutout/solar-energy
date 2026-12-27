@@ -665,6 +665,152 @@
         </div>
       </section>
 
+      <!-- Forecast TOU Solution Section (Unified Head-to-Head: Normal + Day Solar EV vs TOU + Night Off-Peak EV) -->
+      <section class="surface-card rounded-3xl p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: var(--export-soft); color: var(--export);">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-sm font-medium" style="color: var(--text-primary);">Forecast TOU Solution</h3>
+                <span id="tou-verdict-badge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full subtle-pill" style="color: var(--text-secondary);">
+                  กำลังวิเคราะห์...
+                </span>
+              </div>
+              <p class="text-xs mt-0.5" style="color: var(--text-secondary);">
+                เทียบชัดๆ: <strong>มิเตอร์ปกติ + ชาร์จ EV กลางวันด้วย Solar</strong> vs <strong>เปลี่ยนเป็น TOU + ชาร์จกลางคืน (Off-Peak)</strong>
+              </p>
+            </div>
+          </div>
+          <span id="tou-sample-note" class="text-[11px] tabular-nums" style="color: var(--text-muted);">
+            อ้างอิง -- วันล่าสุด
+          </span>
+        </div>
+
+        <!-- 3 Interactive Sliders -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-2xl p-4" style="background: var(--surface-subtle);">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="tou-ev-slider" style="color: var(--text-secondary);">ปริมาณชาร์จ EV</label>
+              <strong id="tou-ev-val" class="tabular-nums" style="color: var(--text-primary);">150 kWh/ด.</strong>
+            </div>
+            <input
+              id="tou-ev-slider"
+              type="range"
+              min="0"
+              max="450"
+              step="25"
+              value="150"
+              oninput="updateTouForecastUI()"
+              class="w-full accent-indigo-500 cursor-pointer"
+            />
+            <p class="text-[10px]" style="color: var(--text-muted);">150 kWh ≈ วิ่ง ~1,000 กม./เดือน</p>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="ev-power-slider" style="color: var(--text-secondary);">ความแรงชาร์จกลางวัน</label>
+              <strong id="ev-power-val" class="tabular-nums" style="color: var(--battery);">3.0 kW (13A)</strong>
+            </div>
+            <input
+              id="ev-power-slider"
+              type="range"
+              min="1.4"
+              max="7.4"
+              step="0.2"
+              value="3.0"
+              oninput="updateTouForecastUI()"
+              class="w-full accent-teal-500 cursor-pointer"
+            />
+            <p class="text-[10px]" style="color: var(--text-muted);">ปรับ 6A–32A ดูว่าดึงไฟเพิ่มเท่าไหร่</p>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="tou-night-slider" style="color: var(--text-secondary);">โหลดกลางคืนบ้าน (22–09 น.)</label>
+              <strong id="tou-night-val" class="tabular-nums" style="color: var(--text-primary);">8 kWh/คืน</strong>
+            </div>
+            <input
+              id="tou-night-slider"
+              type="range"
+              min="0"
+              max="25"
+              step="1"
+              value="8"
+              oninput="updateTouForecastUI()"
+              class="w-full accent-emerald-500 cursor-pointer"
+            />
+            <p class="text-[10px]" style="color: var(--text-muted);">แอร์ห้องนอน + ตู้เย็นช่วงอินเวอร์เตอร์หลับ</p>
+          </div>
+        </div>
+
+        <!-- 3 Head-to-Head Comparison Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <!-- Plan A: Normal Meter + Daytime Solar EV -->
+          <div class="rounded-2xl p-4 border" style="background: var(--surface); border-color: var(--border);">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-medium" style="color: var(--solar);">แผน A: มิเตอร์ปกติ + ชาร์จ EV กลางวัน</p>
+            </div>
+            <p id="tou-normal-bill" class="text-2xl font-semibold tabular-nums mt-1.5" style="color: var(--text-primary);">฿0 <span class="text-xs font-normal" style="color: var(--text-muted);">/ เดือน</span></p>
+            <p id="tou-normal-meta" class="text-[11px] tabular-nums mt-1.5 leading-relaxed" style="color: var(--text-secondary);">
+              โซลาร์ช่วยรถ -- kWh • ซื้อไฟเพิ่มให้รถ -- kWh
+            </p>
+          </div>
+
+          <!-- Plan B: TOU Meter + Night Off-Peak EV -->
+          <div class="rounded-2xl p-4 border" style="background: var(--surface); border-color: var(--border);">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-medium" style="color: var(--import);">แผน B: มิเตอร์ TOU + ชาร์จ EV กลางคืน</p>
+            </div>
+            <p id="tou-bill" class="text-2xl font-semibold tabular-nums mt-1.5" style="color: var(--import);">฿0 <span class="text-xs font-normal" style="color: var(--text-muted);">/ เดือน</span></p>
+            <p id="tou-meta" class="text-[11px] tabular-nums mt-1.5 leading-relaxed" style="color: var(--text-secondary);">
+              ชาร์จ Off-Peak ~3.00 ฿/หน่วย • ค่าบริการ ฿24.62
+            </p>
+          </div>
+
+          <!-- Winner & Payback Summary -->
+          <div class="rounded-2xl p-4" style="background: var(--surface-subtle);">
+            <p id="tou-diff-label" class="text-[11px]" style="color: var(--text-muted);">สรุปความคุ้มค่า (แผน B เทียบ แผน A)</p>
+            <p id="tou-diff-monthly" class="text-2xl font-semibold tabular-nums mt-1.5" style="color: var(--export);">฿0 / เดือน</p>
+            <p id="tou-payback-meta" class="text-[11px] tabular-nums mt-1.5 leading-relaxed" style="color: var(--text-secondary);">
+              ต่อปี ~฿0 • คืนทุนมิเตอร์ -- เดือน
+            </p>
+          </div>
+        </div>
+
+        <!-- Visual Bars: Daytime EV Solar vs Grid + TOU On-Peak vs Off-Peak -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] tabular-nums">
+              <span style="color: var(--solar);">ชาร์จกลางวัน: โซลาร์ช่วย <strong id="ev-sim-solar-pct">0%</strong> (<span id="ev-sim-solar-kwh">0</span> kWh)</span>
+              <span style="color: var(--import);">ซื้อเพิ่ม <strong id="ev-sim-grid-kwh">0</strong> kWh</span>
+            </div>
+            <div class="h-2.5 w-full rounded-full overflow-hidden flex" style="background: var(--surface-subtle);">
+              <div id="ev-sim-solar-bar" class="h-full transition-all duration-300" style="width: 50%; background: var(--solar);"></div>
+              <div id="ev-sim-grid-bar" class="h-full transition-all duration-300" style="width: 50%; background: var(--import);"></div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] tabular-nums">
+              <span style="color: var(--solar);">TOU On-Peak: <strong id="tou-onpeak-pct">0%</strong> (<span id="tou-onpeak-kwh">0</span> kWh)</span>
+              <span style="color: var(--export);">Off-Peak: <strong id="tou-offpeak-pct">0%</strong> (<span id="tou-offpeak-kwh">0</span> kWh)</span>
+            </div>
+            <div class="h-2.5 w-full rounded-full overflow-hidden flex" style="background: var(--surface-subtle);">
+              <div id="tou-onpeak-bar" class="h-full transition-all duration-500" style="width: 50%; background: var(--solar);"></div>
+              <div id="tou-offpeak-bar" class="h-full transition-all duration-500" style="width: 50%; background: var(--export);"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unified Smart Recommendation -->
+        <div id="tou-advice-box" class="rounded-2xl px-4 py-3 text-xs leading-relaxed" style="background: var(--surface-subtle); color: var(--text-secondary);">
+          กำลังวิเคราะห์จากสถิติโซลาร์และการใช้ไฟจริงของบ้านคุณ...
+        </div>
+      </section>
+
       <!-- Chart 1: Multi-Day Comparison Bar Chart (Solar vs Grid Purchase vs Carrier AC) -->
       <section class="surface-card rounded-3xl p-6">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -709,7 +855,12 @@
 
       <!-- Daily Breakdown Table -->
       <section class="surface-card rounded-3xl p-6 overflow-x-auto">
-        <h3 class="text-sm font-medium mb-3" style="color: var(--text-primary);">ตารางสรุปรายวัน</h3>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-medium" style="color: var(--text-primary);">ตารางสรุปรายวัน</h3>
+          <span id="analytics-table-summary-pill" class="text-[11px] font-medium px-3 py-1 rounded-full subtle-pill tabular-nums" style="color: var(--import);">
+            รวมจ่ายการไฟฟ้า -- ฿
+          </span>
+        </div>
         <table class="w-full text-xs text-left border-collapse">
           <thead>
             <tr class="border-b" style="border-color: var(--border); color: var(--text-muted);">
@@ -719,11 +870,12 @@
               <th class="py-2.5 px-3 font-medium text-right">ใช้ไฟรวม (kWh)</th>
               <th class="py-2.5 px-3 font-medium text-right">แอร์ Carrier (kWh/฿)</th>
               <th class="py-2.5 px-3 font-medium text-right">พึ่งพาโซลาร์</th>
-              <th class="py-2.5 px-3 font-medium text-right">ค่าไฟที่ซื้อ (฿)</th>
+              <th class="py-2.5 px-3 font-medium text-right">ต้องจ่ายการไฟฟ้า (฿)</th>
               <th class="py-2.5 pl-3 font-medium text-right">ประหยัดได้ (฿)</th>
             </tr>
           </thead>
           <tbody id="analytics-table-body" class="tabular-nums divide-y" style="border-color: var(--border);"></tbody>
+          <tfoot id="analytics-table-foot" class="tabular-nums border-t-2 font-semibold" style="border-color: var(--border-strong);"></tfoot>
         </table>
       </section>
     </div>

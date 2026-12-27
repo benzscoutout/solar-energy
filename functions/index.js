@@ -810,6 +810,8 @@ function integrateDailyRecords(recordRes) {
   if (times.length === 0) return null;
 
   let gridPurchaseKwh = 0;
+  let onPeakPurchaseKwh = 0;
+  let offPeakPurchaseKwh = 0;
   let gridExportKwh = 0;
   let totalLoadKwh = 0;
   let pvIntegratedKwh = 0;
@@ -827,20 +829,33 @@ function integrateDailyRecords(recordRes) {
     const loadKw = Number(loadArr[i]?.vd ?? 0);
     const pvKw = Number(pvArr[i]?.vd ?? 0);
 
-    if (rawGridKw < 0) gridPurchaseKwh += Math.abs(rawGridKw) * dtHours;
-    else if (rawGridKw > 0) gridExportKwh += rawGridKw * dtHours;
-
-    if (loadKw > 0) totalLoadKwh += loadKw * dtHours;
-    if (pvKw > 0) pvIntegratedKwh += pvKw * dtHours;
-
-    // Format HH:mm in Asia/Bangkok
+    // Format HH:mm & weekday in Asia/Bangkok for exact TOU On-Peak / Off-Peak split
     const d = new Date(tMs);
-    const hhmm = new Intl.DateTimeFormat('en-GB', {
+    const bkkParts = new Intl.DateTimeFormat('en-GB', {
       timeZone: process.env.SISELI_TIMEZONE || 'Asia/Bangkok',
+      weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
       hour12: false
-    }).format(d);
+    }).formatToParts(d);
+    const wk = bkkParts.find((p) => p.type === 'weekday')?.value || 'Mon';
+    const hh = Number(bkkParts.find((p) => p.type === 'hour')?.value || 0);
+    const mm = bkkParts.find((p) => p.type === 'minute')?.value || '00';
+    const hhmm = `${String(hh).padStart(2, '0')}:${mm}`;
+    const isWeekday = wk !== 'Sat' && wk !== 'Sun';
+    const isOnPeak = isWeekday && hh >= 9 && hh < 22;
+
+    if (rawGridKw < 0) {
+      const importKwh = Math.abs(rawGridKw) * dtHours;
+      gridPurchaseKwh += importKwh;
+      if (isOnPeak) onPeakPurchaseKwh += importKwh;
+      else offPeakPurchaseKwh += importKwh;
+    } else if (rawGridKw > 0) {
+      gridExportKwh += rawGridKw * dtHours;
+    }
+
+    if (loadKw > 0) totalLoadKwh += loadKw * dtHours;
+    if (pvKw > 0) pvIntegratedKwh += pvKw * dtHours;
 
     points.push({
       hour: hhmm,
@@ -852,6 +867,8 @@ function integrateDailyRecords(recordRes) {
 
   return {
     gridPurchaseKwh: Number(gridPurchaseKwh.toFixed(2)),
+    onPeakPurchaseKwh: Number(onPeakPurchaseKwh.toFixed(2)),
+    offPeakPurchaseKwh: Number(offPeakPurchaseKwh.toFixed(2)),
     gridExportKwh: Number(gridExportKwh.toFixed(2)),
     totalLoadKwh: Number(totalLoadKwh.toFixed(2)),
     pvIntegratedKwh: Number(pvIntegratedKwh.toFixed(2)),
@@ -908,6 +925,8 @@ async function fetchDayAnalytics(session, dateStr) {
     if ((energySummary.pvKwh === null || energySummary.pvKwh === undefined) && recordSummary.pvIntegratedKwh >= 0) {
       energySummary.pvKwh = recordSummary.pvIntegratedKwh;
     }
+    energySummary.onPeakPurchaseKwh = recordSummary.onPeakPurchaseKwh;
+    energySummary.offPeakPurchaseKwh = recordSummary.offPeakPurchaseKwh;
     energySummary.sampleCount = recordSummary.sampleCount;
 
     if (recordSummary.points.length >= 2) {
@@ -923,6 +942,8 @@ async function fetchDayAnalytics(session, dateStr) {
     date: dateStr,
     pvKwh: Number(energySummary.pvKwh ?? 0),
     gridPurchaseKwh: Number(energySummary.gridPurchaseKwh ?? 0),
+    onPeakPurchaseKwh: Number(energySummary.onPeakPurchaseKwh ?? 0),
+    offPeakPurchaseKwh: Number(energySummary.offPeakPurchaseKwh ?? 0),
     loadKwh: Number(energySummary.loadKwh ?? 0),
     peakPvKw: Number(summary.peakPvKw ?? 0),
     sampleCount: Number(energySummary.sampleCount ?? 0),
@@ -990,6 +1011,8 @@ app.get('/api/solar-range', async (req, res) => {
       date: r.date,
       pvKwh: r.pvKwh,
       gridPurchaseKwh: r.gridPurchaseKwh,
+      onPeakPurchaseKwh: r.onPeakPurchaseKwh,
+      offPeakPurchaseKwh: r.offPeakPurchaseKwh,
       loadKwh: r.loadKwh,
       peakPvKw: r.peakPvKw,
       sampleCount: r.sampleCount
@@ -1075,7 +1098,9 @@ app.get('/api/solar-daily', async (req, res) => {
       if (!energySummary.loadKwh && recordSummary.totalLoadKwh > 0) {
         energySummary.loadKwh = recordSummary.totalLoadKwh;
       }
-      energySummary.sampleCount = recordSummary.sampleCount;
+      energySummary.onPeakPurchaseKwh = recordSummary.onPeakPurchaseKwh;
+    energySummary.offPeakPurchaseKwh = recordSummary.offPeakPurchaseKwh;
+    energySummary.sampleCount = recordSummary.sampleCount;
       // Merge Load curve into summary.points if recordSummary has points
       if (recordSummary.points.length >= 2) {
         summary.hasLoad = true;
@@ -1131,7 +1156,9 @@ app.get('/api/solar-daily', async (req, res) => {
             if (!energySummary.loadKwh && recordSummary.totalLoadKwh > 0) {
               energySummary.loadKwh = recordSummary.totalLoadKwh;
             }
-            energySummary.sampleCount = recordSummary.sampleCount;
+            energySummary.onPeakPurchaseKwh = recordSummary.onPeakPurchaseKwh;
+    energySummary.offPeakPurchaseKwh = recordSummary.offPeakPurchaseKwh;
+    energySummary.sampleCount = recordSummary.sampleCount;
           }
           return res.json({
             success: true,
